@@ -90,6 +90,21 @@ def _make_session(xml_bytes: bytes, *_ignored):
 # ---------------------------------------------------------------------------
 
 
+async def test_fetch_alerts_parses_through_the_injected_executor():
+    """Inside Home Assistant the feed parse is handed to the executor, not run on the loop."""
+    calls = []
+
+    async def run_blocking(func, *args):
+        calls.append(func.__name__)
+        return func(*args)
+
+    client = MeteoRomaniaApiClient(_make_session(SAMPLE_XML_ONE_ALERT), run_blocking)
+    result = await client.fetch_alerts()
+
+    assert calls == ["parse"]
+    assert result["alert_count"] == 1
+
+
 async def test_fetch_alerts_single():
     """A header-less message collapses into a default alert with one warning."""
     client = MeteoRomaniaApiClient(_make_session(SAMPLE_XML_ONE_ALERT))

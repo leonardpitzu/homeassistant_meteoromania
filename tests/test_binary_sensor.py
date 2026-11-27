@@ -2,7 +2,7 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.meteoromania.binary_sensor import (
     _build_local_alerts,
@@ -293,6 +293,14 @@ def test_map_codes_severity_from_codes_not_warning_color():
     assert len(alerts) == 1
     assert alerts[0]["color"] == "ROSU"
     assert alerts[0]["icon"] == "alert_red"
+
+
+def test_map_codes_out_of_range_do_not_fail_the_state():
+    """A feed code outside 1-3 is shown as unknown instead of raising KeyError."""
+    data = {**MOCK_DATA_MAP_CODES, "alert 1": {**MOCK_DATA_MAP_CODES["alert 1"], "county_codes": {"BV": 7}}}
+    alerts = _build_local_alerts(data, "Brașov")
+    assert len(alerts) == 1
+    assert alerts[0]["color"] == "NECUNOSCUT"
 
 
 def test_map_codes_absent_falls_back_to_prose():

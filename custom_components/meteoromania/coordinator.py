@@ -26,7 +26,7 @@ class MeteoRomaniaDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self, hass: HomeAssistant, config_entry: MeteoRomaniaConfigEntry
     ) -> None:
         session = async_get_clientsession(hass)
-        self.api = MeteoRomaniaApiClient(session)
+        self.api = MeteoRomaniaApiClient(session, hass.async_add_executor_job)
         self.last_updated: str | None = None
         self.county: str = ""
 

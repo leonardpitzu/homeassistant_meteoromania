@@ -302,7 +302,8 @@ def _alert_map_pairs(
     cod = alert_codes.get(county_code, 0)
     if cod == 0:
         return []
-    color = COD_COLOR[cod]
+    # A code outside 1-3 is not ours to guess: keep it as unknown, don't fail the state.
+    color = COD_COLOR.get(cod, "NECUNOSCUT")
     # The per-county code only gives the county's severity; use the warning(s)
     # of that colour for the display text. If none match (rare — the county's
     # code came from a block we can't colour-key), fall back to the single

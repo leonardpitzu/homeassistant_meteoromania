@@ -1,6 +1,8 @@
 import logging
 import re
+from collections.abc import Awaitable, Callable
 from html import unescape
+from typing import Any
 from xml.etree.ElementTree import ParseError
 
 import aiohttp
@@ -87,8 +89,19 @@ def _most_severe_color(warnings: list[dict]) -> str:
 
 
 class MeteoRomaniaApiClient:
-    def __init__(self, session: aiohttp.ClientSession):
+    def __init__(
+        self,
+        session: aiohttp.ClientSession,
+        run_blocking: Callable[..., Awaitable[Any]] | None = None,
+    ) -> None:
+        """Bind the HTTP session and, inside Home Assistant, the executor.
+
+        ``run_blocking`` (``hass.async_add_executor_job``) keeps the
+        BeautifulSoup and XML parse of the whole feed off the event loop; without
+        it, as in the tests and the standalone runner, the parse runs inline.
+        """
         self._session = session
+        self._run_blocking = run_blocking
 
     async def fetch_alerts(self):
         timeout = aiohttp.ClientTimeout(total=30, connect=10)
@@ -96,6 +109,8 @@ class MeteoRomaniaApiClient:
             xml_content = await self._fetch(URL_XML, timeout)
         except Exception as err:  # noqa: BLE001 - surface any fetch failure uniformly
             raise MeteoRomaniaApiError(f"Could not fetch alerts XML: {err}") from err
+        if self._run_blocking is not None:
+            return await self._run_blocking(self.parse, xml_content)
         return self.parse(xml_content)
 
     def parse(self, xml_content: bytes) -> dict:
