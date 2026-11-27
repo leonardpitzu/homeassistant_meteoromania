@@ -117,7 +117,7 @@ class MeteoRomaniaApiClient:
         """Parse the raw ANM XML feed into the alert dict.
 
         Pure, synchronous and free of any network/HA dependency so it can be
-        reused by the standalone ``meteo_alerts_romania_parser.py`` runner.
+        reused by the local ``tools/meteo_alerts_romania_parser.py`` runner.
 
         Each ``<avertizare>`` element is one alert. Inside an element the
         message text carries the structure: an ``INFORMARE`` block is the
