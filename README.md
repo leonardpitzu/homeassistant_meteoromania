@@ -19,7 +19,8 @@ The entity exposes **detailed attributes** for every active alert:
 | `alert N -> type` | Alert type - `INFORMARE METEOROLOGICĂ` or `ATENȚIONARE METEOROLOGICĂ` |
 | `alert N -> color_code` | Alert severity - the most severe of its warnings (`GALBEN`, `PORTOCALIU`, `ROSU`, or `NECUNOSCUT`) |
 | `alert N -> interval` | Validity interval (present on `INFORMARE` alerts) |
-| `alert N -> title` | Headline of the alert (present on `INFORMARE` alerts) |
+| `alert N -> title` | Headline of the alert (`INFORMARE` alerts only; omitted when ANM just says "conform textului") |
+| `alert N -> phenomena` | Full text of the *informare* (`INFORMARE` alerts only) |
 | `alert N -> warning M -> color_code` | Severity of the individual warning |
 | `alert N -> warning M -> interval` | Validity interval of the warning |
 | `alert N -> warning M -> title` | Headline phenomena for each warning inside the alert |
@@ -56,12 +57,16 @@ alert 1:
 > Always use `.get()` in templates for optional keys (`interval`, `title`,
 > `phenomena`, `url`) - a missing-key subscript makes a Markdown card render blank.
 
+> ANM also publishes a standalone *informare*: free text with no colour code, no
+> county codes and no warnings. It comes through with `color_code: NECUNOSCUT`,
+> its text in `phenomena` and an uncoloured map.
+
 Data is polled every **60 minutes**.
 
 ### Warning maps
 
 Each alert exposes a `url` pointing to its colour-coded map of Romania. These
-maps are **generated locally** — the integration ships the country outline
+maps are **generated locally** - the integration ships the country outline
 (counties + mountains) as a small template and recolours it from the
 authoritative `county_codes` / `zone_codes` in the same XML feed it already
 fetches. Nothing downloads ANM's multi-megabyte map per dashboard render.
@@ -74,7 +79,7 @@ Picture card as-is.
 Responses are **gzip-compressed** (~4.7 MB SVG → ~120 KB on the wire), rendered
 once and cached per colouring, and browser-cacheable. The `<id>` in the URL is a
 hash of the colouring it renders, not the alert's position in the feed, so the
-image behind a given URL never changes — a cached map cannot end up beside
+image behind a given URL never changes - a cached map cannot end up beside
 another alert's text when ANM reorders its messages. An unchanged colouring
 keeps the same signed URL across polls, so browsers keep their cache. If you
 would rather keep the verbose alert attributes out of long-term history
@@ -117,7 +122,7 @@ A list of all per-warning dictionaries relevant to your county, sorted by severi
 |---|---|
 | `icon` | `alert_yellow`, `alert_orange`, or `alert_red` |
 | `text` | Compact summary: phenomena + wind speed (if any) + interval |
-| `color` | Severity name (`GALBEN`, `PORTOCALIU`, `ROSU`) |
+| `color` | Severity name (`GALBEN`, `PORTOCALIU`, `ROSU`, or `NECUNOSCUT` for an uncoloured *informare*) |
 | `r`, `g`, `b` | RGB values for the severity colour |
 
 Example:
@@ -129,6 +134,8 @@ Example:
 ```
 
 This is ideal for driving per-warning screens on ESPHome pixel displays (Awtrix-style), where each item maps to one `icon_screen` call. The companion automation drops yellow alerts when orange or red are present, keeping the display focused on the most important warnings.
+
+A standalone *informare* has no county codes, so it is matched by the regions its text names, sentence by sentence, and the summary uses only the sentences about your region. If the text names no known region, it is shown for every county. The match is per region: "nordul Moldovei" counts for all of Moldova.
 
 #### `local_summary` (string)
 
@@ -159,10 +166,14 @@ content: |
   {% set a = state_attr(eid, 'alert ' ~ i) %}
   {% if a %}
   ### ⚠️ Alert {{ i }} - {{ a.get('type', '') }}
-  **Cod:** {{ a.get('color_code', '') }}
+  {% if a.get('color_code', 'NECUNOSCUT') != 'NECUNOSCUT' %}**Cod:** {{ a.get('color_code') }}{% endif %}
   {% if a.get('interval') %}**Interval:** {{ a.get('interval') }}{% endif %}
   {% if a.get('title') %}
   _{{ a.get('title') }}_
+  {% endif %}
+  {% if a.get('phenomena') %}
+
+  {{ a.get('phenomena') }}
   {% endif %}
   {% set wcount = a.keys() | select('match', '^warning ') | list | count %}
   {% for j in range(1, wcount + 1) %}

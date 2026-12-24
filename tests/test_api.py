@@ -195,6 +195,31 @@ async def test_lone_informare_has_no_warnings():
 
 
 
+# Free-text informare: every structured field is blank or "conform textului".
+SAMPLE_XML_FREE_TEXT_INFORMARE = (
+    """\
+<?xml version="1.0" encoding="UTF-8"?>
+<avertizari>
+  <avertizare tipMesaj="2" numeTipMesaj="Informare meteorologică" culoare="" numeCuloare=""
+    fenomeneVizate="conform textului;" intervalul="conform textului;" zonaAfectata="conform textului;"
+    mesaj="&lt;p&gt;&lt;strong&gt;INFORMARE METEOROLOGICĂ&lt;br /&gt; &lt;span&gt;Interval de valabilitate: 10 ianuarie, ora 10 &amp;ndash; 12 ianuarie, ora 20&lt;/span&gt;&lt;br /&gt;&lt;span&gt; Fenomene vizate și zone afectate: conform textului&lt;/span&gt;&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;&amp;Icirc;n Muntenia va ploua.&lt;/p&gt;&lt;p&gt;&lt;em&gt;&amp;Icirc;n funcţie de evoluţia şi intensitatea fenomenelor meteorologice, Administraţia Naţională de Meteorologie va actualiza prezentul mesaj&lt;/em&gt;&lt;em&gt;.&lt;/em&gt;&lt;/p&gt;" />
+</avertizari>"""
+).encode()
+
+
+async def test_free_text_informare_keeps_text_and_drops_boilerplate():
+    """The "conform textului" title and the update footer say nothing: drop them."""
+    client = MeteoRomaniaApiClient(_make_session(SAMPLE_XML_FREE_TEXT_INFORMARE))
+    result = await client.fetch_alerts()
+
+    assert result["alert 1"] == {
+        "type": "INFORMARE METEOROLOGICĂ",
+        "color_code": "NECUNOSCUT",
+        "interval": "10 ianuarie, ora 10 \u2013 12 ianuarie, ora 20",
+        "phenomena": "În Muntenia va ploua.",
+    }
+
+
 async def test_network_error():
     """Network failures propagate as exceptions."""
     session = MagicMock()

@@ -26,13 +26,21 @@ _INTERVAL_MARKER = "interval de valabilitate"
 
 # "COD GALBEN" colour header that precedes a warning block.
 _COD_COLOR_RE = re.compile(r"^COD\s+(GALBEN|PORTOCALIU|ROȘU|ROSU)", re.IGNORECASE)
-# Any "COD ..." line — marks the boundary between two warning blocks.
+# Any "COD ..." line - marks the boundary between two warning blocks.
 _COD_BOUNDARY_RE = re.compile(r"^COD\s+", re.IGNORECASE)
 # Message-type headers that delimit blocks inside an element's HTML message.
 # An INFORMARE opens an alert; ATENȚIONARE/AVERTIZARE blocks are its warnings.
 _INFORMARE_HEADER_RE = re.compile(r"^INFORMARE\s+METEOROLOGIC", re.IGNORECASE)
 _ATENTIONARE_HEADER_RE = re.compile(
     r"^(ATEN[ȚT]IONARE|AVERTIZARE)\s+METEOROLOGIC", re.IGNORECASE
+)
+
+# An informare "title" that only points at the text; it names no phenomenon.
+_TITLE_POINTER_RE = re.compile(r"^conform\s+textului", re.IGNORECASE)
+# Closing boilerplate of an informare ("ANM will update this message").
+_UPDATE_FOOTER_RE = re.compile(
+    r"\s*[ÎI]n\s+func[țţt]ie\s+de\s+evolu[țţt]ia\b.*?\bactualiza\s+prezentul\s+mesaj\s*\.?",
+    re.IGNORECASE,
 )
 
 
@@ -43,8 +51,8 @@ class MeteoRomaniaApiError(Exception):
 def _parse_judete(element) -> dict[str, int]:
     """Extract ANM's authoritative per-county codes from an ``<avertizare>``.
 
-    Each alert element carries ``<judet cod="XX" culoare="N"/>`` children — the
-    same per-county colouring ANM paints on the map — where ``culoare`` is
+    Each alert element carries ``<judet cod="XX" culoare="N"/>`` children - the
+    same per-county colouring ANM paints on the map - where ``culoare`` is
     0 (none), 1 (galben), 2 (portocaliu) or 3 (roșu). Returns ``{cod: culoare}``.
     This is exact and replaces the prose keyword heuristic for local relevance.
     """
@@ -76,7 +84,7 @@ def _parse_zone(element) -> dict[str, int]:
 def _most_severe_color(warnings: list[dict]) -> str:
     """Return the most severe ``color_code`` among *warnings*.
 
-    No alert carries a COD colour of its own — not even one opened by an
+    No alert carries a COD colour of its own - not even one opened by an
     INFORMARE header, whose block is an uncoloured preamble. ANM shows an alert
     with the colour of its highest-severity warning, so roll the warnings up the
     same way for the alert-level ``color_code``.
@@ -153,7 +161,7 @@ class MeteoRomaniaApiClient:
             alert_idx += 1
             alert = self._build_alert(blocks)
             # ANM's authoritative per-county (and per-relief) codes ride along as
-            # <judet>/<zona> children — used for local relevance and map colouring.
+            # <judet>/<zona> children - used for local relevance and map colouring.
             county_codes = _parse_judete(element)
             if county_codes:
                 alert["county_codes"] = county_codes
@@ -227,9 +235,9 @@ class MeteoRomaniaApiClient:
                 # The interval value can be split across a stray line break:
                 # either a bare "Interval de valabilitate:" with the date on the
                 # next line, or a complete interval broken mid-value (e.g. "...: 1"
-                # then "iulie, ora 12 – 1 iulie, ora 21"). A complete interval
+                # then "iulie, ora 12 - 1 iulie, ora 21"). A complete interval
                 # always carries the "ora <time>" marker, so when it is missing the
-                # value is a fragment — stitch the continuation line back on.
+                # value is a fragment - stitch the continuation line back on.
                 if "ora" not in interval.lower() and next_i < len(lines):
                     nxt = lines[next_i]
                     if not (_COD_BOUNDARY_RE.match(nxt)
@@ -273,10 +281,12 @@ class MeteoRomaniaApiClient:
                 "interval": informare["interval"],
                 "color_code": color_code,
             }
-            if informare.get("title"):
-                alert["title"] = informare["title"]
-            if informare.get("phenomena"):
-                alert["phenomena"] = informare["phenomena"]
+            title = informare.get("title", "")
+            if title and not _TITLE_POINTER_RE.match(title):
+                alert["title"] = title
+            phenomena = _UPDATE_FOOTER_RE.sub("", informare.get("phenomena", "")).strip()
+            if phenomena:
+                alert["phenomena"] = phenomena
         else:
             alert = {
                 "type": "ATENȚIONARE METEOROLOGICĂ",

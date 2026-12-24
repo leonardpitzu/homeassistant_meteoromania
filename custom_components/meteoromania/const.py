@@ -13,47 +13,47 @@ MAP_URL_BASE = "/api/meteoromania/map"
 # indicate the warning is relevant for that county.
 COUNTY_KEYWORDS: dict[str, list[str]] = {
     "Alba":              ["Alba", "Transilvania", "Transilvaniei", "Munții Apuseni", "Apuseni", "intracarpatice"],
-    "Arad":              ["Arad", "Crișana", "Munții Apuseni", "Apuseni"],
-    "Argeș":             ["Argeș", "Arges", "Muntenia", "Munteniei", "Carpații Meridionali"],
-    "Bacău":             ["Bacău", "Bacau", "Moldova", "Moldovei", "Carpații Orientali"],
-    "Bihor":             ["Bihor", "Crișana", "Munții Apuseni", "Apuseni"],
-    "Bistrița-Năsăud":  ["Bistrița-Năsăud", "Bistrita-Nasaud", "Bistrița", "Transilvania", "Transilvaniei", "Carpații Orientali", "intracarpatice"],
+    "Arad":              ["Arad", "Crișana", "Crișanei", "Munții Apuseni", "Apuseni"],
+    "Argeș":             ["Argeș", "Arges", "Muntenia", "Munteniei", "Carpații Meridionali", "Carpaților Meridionali"],
+    "Bacău":             ["Bacău", "Bacau", "Moldova", "Moldovei", "Carpații Orientali", "Carpaților Orientali"],
+    "Bihor":             ["Bihor", "Crișana", "Crișanei", "Munții Apuseni", "Apuseni"],
+    "Bistrița-Năsăud":  ["Bistrița-Năsăud", "Bistrita-Nasaud", "Bistrița", "Transilvania", "Transilvaniei", "Carpații Orientali", "Carpaților Orientali", "intracarpatice"],
     "Botoșani":          ["Botoșani", "Botosani", "Moldova", "Moldovei"],
-    "Brașov":            ["Brașov", "Brasov", "Transilvania", "Transilvaniei", "Carpații de Curbură", "Curbură", "Carpații Orientali", "intracarpatice"],
+    "Brașov":            ["Brașov", "Brasov", "Transilvania", "Transilvaniei", "Carpații de Curbură", "Curbură", "Carpații Orientali", "Carpaților Orientali", "intracarpatice"],
     "Brăila":            ["Brăila", "Braila", "Muntenia", "Munteniei"],
     "București":         ["București", "Bucuresti", "Muntenia", "Munteniei", "Ilfov"],
     "Buzău":             ["Buzău", "Buzau", "Muntenia", "Munteniei", "Carpații de Curbură", "Curbură"],
     "Călărași":          ["Călărași", "Calarasi", "Muntenia", "Munteniei"],
-    "Caraș-Severin":     ["Caraș-Severin", "Caras-Severin", "Banat", "Banatului", "Carpații Meridionali"],
+    "Caraș-Severin":     ["Caraș-Severin", "Caras-Severin", "Banat", "Banatului", "Carpații Meridionali", "Carpaților Meridionali"],
     "Cluj":              ["Cluj", "Transilvania", "Transilvaniei", "Munții Apuseni", "Apuseni", "intracarpatice"],
     "Constanța":         ["Constanța", "Constanta", "Dobrogea", "Dobrogei", "litoral"],
-    "Covasna":           ["Covasna", "Transilvania", "Transilvaniei", "Carpații de Curbură", "Curbură", "Carpații Orientali", "intracarpatice"],
-    "Dâmbovița":         ["Dâmbovița", "Dambovita", "Muntenia", "Munteniei", "Carpații Meridionali"],
+    "Covasna":           ["Covasna", "Transilvania", "Transilvaniei", "Carpații de Curbură", "Curbură", "Carpații Orientali", "Carpaților Orientali", "intracarpatice"],
+    "Dâmbovița":         ["Dâmbovița", "Dambovita", "Muntenia", "Munteniei", "Carpații Meridionali", "Carpaților Meridionali"],
     "Dolj":              ["Dolj", "Oltenia", "Olteniei"],
     "Galați":            ["Galați", "Galati", "Moldova", "Moldovei"],
     "Giurgiu":           ["Giurgiu", "Muntenia", "Munteniei"],
-    "Gorj":              ["Gorj", "Oltenia", "Olteniei", "Carpații Meridionali"],
-    "Harghita":          ["Harghita", "Transilvania", "Transilvaniei", "Carpații Orientali", "intracarpatice"],
-    "Hunedoara":         ["Hunedoara", "Transilvania", "Transilvaniei", "Carpații Meridionali", "Munții Apuseni", "Apuseni", "intracarpatice"],
+    "Gorj":              ["Gorj", "Oltenia", "Olteniei", "Carpații Meridionali", "Carpaților Meridionali"],
+    "Harghita":          ["Harghita", "Transilvania", "Transilvaniei", "Carpații Orientali", "Carpaților Orientali", "intracarpatice"],
+    "Hunedoara":         ["Hunedoara", "Transilvania", "Transilvaniei", "Carpații Meridionali", "Carpaților Meridionali", "Munții Apuseni", "Apuseni", "intracarpatice"],
     "Ialomița":          ["Ialomița", "Ialomita", "Muntenia", "Munteniei"],
     "Iași":              ["Iași", "Iasi", "Moldova", "Moldovei"],
     "Ilfov":             ["Ilfov", "Muntenia", "Munteniei", "București", "Bucuresti"],
-    "Maramureș":         ["Maramureș", "Maramures", "Carpații Orientali"],
+    "Maramureș":         ["Maramureș", "Maramures", "Carpații Orientali", "Carpaților Orientali"],
     "Mehedinți":         ["Mehedinți", "Mehedinti", "Oltenia", "Olteniei"],
-    "Mureș":             ["Mureș", "Mures", "Transilvania", "Transilvaniei", "Carpații Orientali", "intracarpatice"],
-    "Neamț":             ["Neamț", "Neamt", "Moldova", "Moldovei", "Carpații Orientali"],
+    "Mureș":             ["Mureș", "Mures", "Transilvania", "Transilvaniei", "Carpații Orientali", "Carpaților Orientali", "intracarpatice"],
+    "Neamț":             ["Neamț", "Neamt", "Moldova", "Moldovei", "Carpații Orientali", "Carpaților Orientali"],
     "Olt":               ["Olt", "Oltenia", "Olteniei"],
-    "Prahova":           ["Prahova", "Muntenia", "Munteniei", "Carpații de Curbură", "Curbură", "Carpații Meridionali"],
+    "Prahova":           ["Prahova", "Muntenia", "Munteniei", "Carpații de Curbură", "Curbură", "Carpații Meridionali", "Carpaților Meridionali"],
     "Sălaj":             ["Sălaj", "Salaj", "Transilvania", "Transilvaniei"],
     "Satu Mare":         ["Satu Mare", "Maramureș", "Maramures"],
-    "Sibiu":             ["Sibiu", "Transilvania", "Transilvaniei", "Carpații Meridionali", "intracarpatice"],
-    "Suceava":           ["Suceava", "Moldova", "Moldovei", "Bucovina", "Carpații Orientali"],
+    "Sibiu":             ["Sibiu", "Transilvania", "Transilvaniei", "Carpații Meridionali", "Carpaților Meridionali", "intracarpatice"],
+    "Suceava":           ["Suceava", "Moldova", "Moldovei", "Bucovina", "Bucovinei", "Carpații Orientali", "Carpaților Orientali"],
     "Teleorman":         ["Teleorman", "Muntenia", "Munteniei"],
     "Timiș":             ["Timiș", "Timis", "Banat", "Banatului"],
     "Tulcea":            ["Tulcea", "Dobrogea", "Dobrogei", "Delta Dunării"],
-    "Vâlcea":            ["Vâlcea", "Valcea", "Oltenia", "Olteniei", "Carpații Meridionali"],
+    "Vâlcea":            ["Vâlcea", "Valcea", "Oltenia", "Olteniei", "Carpații Meridionali", "Carpaților Meridionali"],
     "Vaslui":            ["Vaslui", "Moldova", "Moldovei"],
-    "Vrancea":           ["Vrancea", "Moldova", "Moldovei", "Carpații de Curbură", "Curbură", "Carpații Orientali"],
+    "Vrancea":           ["Vrancea", "Moldova", "Moldovei", "Carpații de Curbură", "Curbură", "Carpații Orientali", "Carpaților Orientali"],
 }
 
 # Patterns that indicate a nationwide warning (always relevant).
@@ -68,20 +68,23 @@ NATIONWIDE_PATTERNS = [
 
 # When a warning gives its affected zones only as "conform textului și hărții"
 # (see the text and the map) instead of an explicit region/county list, the
-# situation is broad and cannot be localized from a keyword list — treat it as
+# situation is broad and cannot be localized from a keyword list - treat it as
 # relevant for every county so an area-wide alert is never filtered out.
 UNLOCALIZED_ZONE_MARKERS = [
     "conform textului",
 ]
 
+# Label for an informare whose text matches no known phenomenon and has no title.
+GENERIC_NOTICE_LABEL = "Weather notice"
+
 # Map Romanian weather phenomena to concise English labels for local summary.
 PHENOMENA_MAP = [
-    (r"intensificări\s+(puternice\s+)?ale\s+vântului|vânt\s+puternic|vânt\b", "Strong wind"),
+    (r"intensificări\s+(puternice\s+)?ale\s+vântului|vânt\s+puternic|vânt(ul|ului)?\b", "Strong wind"),
     (r"viscol", "Blizzard"),
     (r"ninsori|ninge|zăpadă|ninsoare", "Snow"),
-    (r"precipitații\s+mixte", "Mixed precip."),
+    (r"precipitații\s+(slabe\s+)?mixte", "Mixed precip."),
     (r"ploi\s+torențiale|precipitații\s+abundente|cantități\s+de\s+apă", "Heavy rain"),
-    (r"ploaie|ploi|precipitații", "Rain"),
+    (r"ploaie|ploi|ploua|precipitații", "Rain"),
     (r"furtuni|furtună|vijelii|vijelie", "Storms"),
     (r"descărcări\s+electrice", "Thunderstorms"),
     (r"grindină", "Hail"),
@@ -121,7 +124,7 @@ COLOR_RGB = {
 # ANM's feed carries the authoritative per-county severity directly: each
 # ``<avertizare>`` has ``<judet cod="XX" culoare="N"/>`` children where
 # ``culoare`` is 0 (none), 1 (galben), 2 (portocaliu) or 3 (roșu). That is
-# exact — unlike the prose keyword filter which over-includes broad
+# exact - unlike the prose keyword filter which over-includes broad
 # macro-regions. See COUNTY_CODE / COD_COLOR.
 COD_COLOR = {1: "GALBEN", 2: "PORTOCALIU", 3: "ROSU"}
 

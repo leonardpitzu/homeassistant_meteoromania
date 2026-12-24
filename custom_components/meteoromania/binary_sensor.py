@@ -15,6 +15,7 @@ from .const import (
     COUNTY_CODE,
     COUNTY_KEYWORDS,
     DOMAIN,
+    GENERIC_NOTICE_LABEL,
     MONTH_NUM,
     NATIONWIDE_PATTERNS,
     PHENOMENA_MAP,
@@ -46,7 +47,7 @@ class MeteoRomaniaSensor(CoordinatorEntity, BinarySensorEntity):
         super().__init__(coordinator)
         self._entry_id = entry_id
         self._attr_unique_id = f"{entry_id}_alert"
-        # Cache the (regex-heavy) attribute build for one coordinator update —
+        # Cache the (regex-heavy) attribute build for one coordinator update -
         # HA reads extra_state_attributes several times per update.
         self._attrs_cache_key: object = object()
         self._attrs_cache: dict = {}
@@ -99,7 +100,7 @@ _INTERNAL_ALERT_KEYS = frozenset({"county_codes", "zone_codes"})
 def _published(key: str, value):
     """Strip an alert's internal-only keys; pass anything else through.
 
-    Copies rather than deleting in place — these dicts belong to the coordinator
+    Copies rather than deleting in place - these dicts belong to the coordinator
     and the map endpoint still reads the codes from them.
     """
     if not (key.startswith("alert ") and isinstance(value, dict)):
@@ -128,6 +129,15 @@ def _truncate_words(text: str, limit: int = 46) -> str:
     return (cut or text[:limit]).rstrip(' ,;-')
 
 
+# Legacy cedilla letters, which ANM mixes with the comma-below ones in one message.
+_CEDILLA = str.maketrans("şţŞŢ", "șțȘȚ")
+# Sentence end: a full stop after a letter and before a capital. ANM sometimes drops
+# the space ("20 cm.În nordul"), and "15...35" must stay whole.
+_SENTENCE_END_RE = re.compile(r"(?<=[^\W\d])\.\s*(?=[A-ZĂÂÎȘȚ])")
+# Every region term known for any county: tells whether a text is localized at all.
+_ALL_REGION_KEYWORDS = sorted({kw for kws in COUNTY_KEYWORDS.values() for kw in kws})
+
+
 # ── Local summary helpers ─────────────────────────────────────────────
 
 
@@ -141,7 +151,7 @@ def _warning_relevant(full_text: str, county: str) -> bool:
             return True
 
     # Warnings whose affected zones are given only "conform textului si hartii"
-    # carry no explicit region list — include them for every county.
+    # carry no explicit region list - include them for every county.
     for marker in UNLOCALIZED_ZONE_MARKERS:
         if marker.lower() in text_lower:
             return True
@@ -153,6 +163,15 @@ def _warning_relevant(full_text: str, county: str) -> bool:
             return True
 
     return False
+
+
+def _names_any(text: str, keywords: list[str]) -> bool:
+    """Return True if *text* has a word starting with one of *keywords*.
+
+    Case-sensitive and anchored on the word start: free prose is full of words
+    that contain a short county name ("dezvolta" has "olt", "aceiași" has "iași").
+    """
+    return any(re.search(rf"\b{re.escape(kw)}", text) for kw in keywords)
 
 
 def _extract_phenomena_label(title: str, phenomena: str) -> str:
@@ -176,9 +195,9 @@ def _short_time(t: str) -> str:
 
 
 def _compact_interval(interval: str) -> str:
-    """Shorten '22 aprilie, ora 10:00 – 24 aprilie, ora 10:00' to '22/4 10h-24/4 10h'."""
+    """Shorten '22 aprilie, ora 10:00 - 24 aprilie, ora 10:00' to '22/4 10h-24/4 10h'."""
     m = re.match(
-        r"(\d+)\s+(\w+),?\s+ora\s+(\d+(?::\d+)?)\s*[–\-]\s*(\d+)\s+(\w+),?\s+ora\s+(\d+(?::\d+)?)",
+        r"(\d+)\s+(\w+),?\s+ora\s+(\d+(?::\d+)?)\s*[\u2013\-]\s*(\d+)\s+(\w+),?\s+ora\s+(\d+(?::\d+)?)",
         interval,
     )
     if m:
@@ -219,7 +238,7 @@ def _build_local_alerts(data: dict, county: str) -> list[dict]:
 
     Relevance and severity come from ANM's own per-county codes
     (``county_codes`` on each alert, from the feed's ``<judet>`` elements)
-    whenever they are available — that is authoritative and precise to the
+    whenever they are available - that is authoritative and precise to the
     county. Only when the feed omits them does it fall back to the prose
     keyword heuristic.
     """
@@ -232,9 +251,15 @@ def _build_local_alerts(data: dict, county: str) -> list[dict]:
     for alert_key in alert_keys:
         alert = data[alert_key]
         warnings = _iter_warnings(alert)
+        if not warnings:
+            if not any(alert.get("county_codes", {}).values()):
+                pairs.extend(_informare_pairs(alert, county))
+                continue
+            # Uncoloured text on a coloured map: the codes decide, the alert is the text.
+            warnings = [alert]
         alert_pairs = _alert_map_pairs(alert, warnings, county_code) if county_code else None
         if alert_pairs is None:
-            # No authoritative codes for this alert — degrade to prose matching.
+            # No authoritative codes for this alert - degrade to prose matching.
             alert_pairs = _alert_prose_pairs(warnings, county)
         pairs.extend(alert_pairs)
 
@@ -305,7 +330,7 @@ def _alert_map_pairs(
     # A code outside 1-3 is not ours to guess: keep it as unknown, don't fail the state.
     color = COD_COLOR.get(cod, "NECUNOSCUT")
     # The per-county code only gives the county's severity; use the warning(s)
-    # of that colour for the display text. If none match (rare — the county's
+    # of that colour for the display text. If none match (rare - the county's
     # code came from a block we can't colour-key), fall back to the single
     # most-severe warning for the text while keeping the authoritative colour.
     matches = [w for w in warnings if w.get("color_code") == color]
@@ -329,6 +354,34 @@ def _alert_prose_pairs(warnings: list[dict], county: str) -> list[tuple[str, dic
         if _warning_relevant(f"{title} {phenomena}", county):
             out.append((w.get("color_code", "NECUNOSCUT"), w))
     return out
+
+
+def _informare_pairs(alert: dict, county: str) -> list[tuple[str, dict]]:
+    """Local relevance of an alert without warnings (a standalone INFORMARE).
+
+    ANM sends these with no colour and no county codes; the regions are only
+    named in the prose, each sentence covering its own. So keep just the
+    sentences about *county*: a lowland county must not get the mountains' snow.
+    A text that names no known region applies to every county.
+    """
+    title = alert.get("title", "")
+    text = f"{title}. {alert.get('phenomena', '')}".translate(_CEDILLA)
+    sentences = _SENTENCE_END_RE.split(text)
+    keywords = COUNTY_KEYWORDS.get(county, [county])
+    relevant = [
+        s for s in sentences
+        if _names_any(s, keywords) or any(p in s.lower() for p in NATIONWIDE_PATTERNS)
+    ]
+    if not relevant:
+        if _names_any(text, _ALL_REGION_KEYWORDS):
+            return []
+        relevant = sentences
+    notice = {
+        "title": title or GENERIC_NOTICE_LABEL,
+        "phenomena": ". ".join(relevant),
+        "interval": alert.get("interval", ""),
+    }
+    return [(alert.get("color_code", "NECUNOSCUT"), notice)]
 
 
 def _format_local_summary(alerts: list[dict]) -> str:

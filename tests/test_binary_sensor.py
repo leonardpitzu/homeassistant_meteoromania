@@ -311,6 +311,73 @@ def test_map_codes_absent_falls_back_to_prose():
     assert alerts[0]["color"] == "GALBEN"
 
 
+def _informare(phenomena, **extra):
+    """A standalone informare: no colour, no county codes, no warnings."""
+    return {
+        "has_alerts": True,
+        "alert_count": 1,
+        "alert 1": {
+            "type": "INFORMARE METEOROLOGICĂ",
+            "color_code": "NECUNOSCUT",
+            "interval": "10 ianuarie, ora 10 \u2013 12 ianuarie, ora 20",
+            "phenomena": phenomena,
+            **extra,
+        },
+    }
+
+
+# Each sentence covers its own regions; "cm.În" lacks the space, as ANM publishes it.
+INFORMARE_TEXT = (
+    "În Muntenia, în Dobrogea, precum și în jumătatea de sud a Moldovei va ploua în general "
+    "moderat și se vor acumula cantități de apă de 15...35 l/mp. În Carpații de Curbură și în "
+    "estul Carpaților Meridionali vor predomina ninsorile și se va depune strat nou de zăpadă "
+    "de 10...20 cm.În nordul Moldovei și în estul Transilvaniei vor fi precipitații slabe mixte "
+    "și depuneri de polei. Local vântul se va intensifica în Moldova, în Dobrogea și în estul "
+    "Munteniei, unde vor fi viteze de 40...50 km/h."
+)
+
+
+def _informare_texts(phenomena, county, **extra):
+    return [a["text"] for a in _build_local_alerts(_informare(phenomena, **extra), county)]
+
+
+def test_informare_lowland_county_gets_only_its_own_sentences():
+    alerts = _build_local_alerts(_informare(INFORMARE_TEXT), "București")
+    assert [a["text"] for a in alerts] == ["Strong wind, Heavy rain 40-50km/h 10/1 10h-12/1 20h"]
+    assert alerts[0]["color"] == "NECUNOSCUT"
+
+
+def test_informare_other_regions_get_their_own_phenomena():
+    assert _informare_texts(INFORMARE_TEXT, "Cluj") == ["Mixed precip., Rain 10/1 10h-12/1 20h"]
+    # Only reachable through the genitive "Carpaților Meridionali".
+    assert _informare_texts(INFORMARE_TEXT, "Sibiu")[0].startswith("Snow, ")
+
+
+def test_informare_skips_counties_it_does_not_name():
+    assert _informare_texts(INFORMARE_TEXT, "Timiș") == []
+    assert _informare_texts(INFORMARE_TEXT, "Arad") == []
+
+
+def test_informare_without_regions_reaches_every_county():
+    # "dezvolta" contains "olt": it must not count as naming a region.
+    text = "Se vor dezvolta condiții de ceață."
+    assert _informare_texts(text, "Timiș") == ["Fog 10/1 10h-12/1 20h"]
+
+
+def test_informare_unknown_phenomenon_gets_a_generic_label():
+    assert _informare_texts("Vreme schimbătoare.", "Timiș") == ["Weather notice 10/1 10h-12/1 20h"]
+
+
+def test_informare_cedilla_spelling_matches():
+    assert _informare_texts("În Bucureşti va fi ceaţă.", "București") == ["Fog 10/1 10h-12/1 20h"]
+
+
+def test_informare_with_map_codes_follows_the_codes():
+    data = _informare("Va ninge în Moldova.", county_codes={"BV": 1, "IS": 0})
+    assert [a["color"] for a in _build_local_alerts(data, "Brașov")] == ["GALBEN"]
+    assert _build_local_alerts(data, "Iași") == []
+
+
 def test_format_local_summary_from_alerts():
     alerts = _build_local_alerts(MOCK_DATA_MULTI, "Brașov")
     summary = _format_local_summary(alerts)
@@ -369,7 +436,7 @@ async def test_internal_code_dicts_are_not_published(hass):
 
     assert "county_codes" not in attrs["alert 1"]
     assert "zone_codes" not in attrs["alert 1"]
-    # The Brașov filter still fired — which is the whole point of the codes.
+    # The Brașov filter still fired - which is the whole point of the codes.
     assert [a["color"] for a in attrs["local_alerts"]] == ["PORTOCALIU"]
     # And the coordinator still holds them, so the map endpoint can recolour.
     coordinator = entry.runtime_data
