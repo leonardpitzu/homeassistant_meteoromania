@@ -37,6 +37,18 @@ def test_render_map_neutral_when_no_codes():
     assert 'class="judet cod' not in svg
 
 
+def test_render_map_is_grey_only_without_any_codes():
+    grey = ".judet { fill: #ccc; }"
+    svg = render_map({}, {}).decode("utf-8")
+    # After the template's own green rule, or it would not win.
+    assert svg.index(grey) > svg.index("fill: #48F782")
+    assert svg.index(grey) < svg.index("</style>")
+
+    # Explicit zeros are ANM saying "no warning": those stay green.
+    assert grey not in render_map({"BV": 0}, {}).decode("utf-8")
+    assert grey not in render_map({}, {"BV_munte_1": 1}).decode("utf-8")
+
+
 def test_render_map_is_valid_svg():
     svg = render_map({"TL": 3}, {}).decode("utf-8")
     assert svg.lstrip().startswith("<")
@@ -111,7 +123,7 @@ def _sign_verbatim(monkeypatch, counter=None):
 
 
 def test_apply_map_urls_gives_every_warning_the_alert_map(monkeypatch):
-    """ANM ships one map per alert — repeat it on each warning."""
+    """ANM ships one map per alert - repeat it on each warning."""
     token = _sign_verbatim(monkeypatch)
     data = {
         "alert 1": {

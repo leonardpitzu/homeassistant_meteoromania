@@ -59,7 +59,7 @@ alert 1:
 
 > ANM also publishes a standalone *informare*: free text with no colour code, no
 > county codes and no warnings. It comes through with `color_code: NECUNOSCUT`,
-> its text in `phenomena` and an uncoloured map.
+> its text in `phenomena` and a grey map, as on ANM's site.
 
 Data is polled every **60 minutes**.
 

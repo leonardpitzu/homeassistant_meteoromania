@@ -1,7 +1,7 @@
 """Locally-generated ANM warning maps.
 
-ANM's per-alert map (``harta.svg.php``) is a ~4.7MB SVG whose geometry — the
-country outline, county borders and mountain/relief zones — never changes; only
+ANM's per-alert map (``harta.svg.php``) is a ~4.7MB SVG whose geometry - the
+country outline, county borders and mountain/relief zones - never changes; only
 the per-county / per-relief colour classes differ between alerts. So instead of
 having the browser fetch that 4.7MB SVG from meteoromania.ro on every dashboard
 render, we ship the geometry once as a neutralised template
@@ -61,6 +61,10 @@ _RENDER_CACHE_MAX = 64
 _JUDET_RE = re.compile(r'data-judet="(?P<key>[A-Z]{1,2})"[^>]*?class="(?P<cls>judet[^"]*)"')
 _ZONA_RE = re.compile(r'data-munte="(?P<key>[^"]+)"[^>]*?class="(?P<cls>[^"]*)"')
 
+# An alert without any codes says nothing about severity, so its map is grey, as on
+# ANM's site: the template's green means "no warning here".
+_UNCODED_STYLE = ".judet { fill: #ccc; }\n"
+
 
 def _template() -> str:
     """Load and cache the neutralised master SVG template."""
@@ -87,13 +91,15 @@ def _apply(svg: str, pattern: re.Pattern, codes: dict[str, int]) -> str:
 def render_map(county_codes: dict[str, int], zone_codes: dict[str, int]) -> bytes:
     """Recolour the master template for one alert and return raw SVG bytes."""
     svg = _template()
+    if not county_codes and not zone_codes:
+        return svg.replace("</style>", f"{_UNCODED_STYLE}</style>", 1).encode("utf-8")
     svg = _apply(svg, _JUDET_RE, county_codes or {})
     svg = _apply(svg, _ZONA_RE, zone_codes or {})
     return svg.encode("utf-8")
 
 
 def _etag(county_codes: dict[str, int], zone_codes: dict[str, int]) -> str:
-    """Stable content hash for a colouring — identical codes give one etag."""
+    """Stable content hash for a colouring - identical codes give one etag."""
     payload = json.dumps([county_codes or {}, zone_codes or {}], sort_keys=True)
     return hashlib.sha1(payload.encode()).hexdigest()[:16]  # noqa: S324 - not security
 
@@ -134,7 +140,7 @@ def apply_map_urls(hass: HomeAssistant, data: dict) -> None:
 
     The URL names the colouring it renders (``MAP_URL_BASE/<etag>``) rather than
     the alert's position in this poll, so it cannot come to mean a different
-    alert when ANM reorders the feed — which, combined with browser caching,
+    alert when ANM reorders the feed - which, combined with browser caching,
     used to be able to show one alert's map beside another's text. Because the
     content behind a URL is then fixed, a still-valid URL is reused for as long
     as it lasts and the response is cacheable for a day.
@@ -207,7 +213,7 @@ class MeteoRomaniaMapView(HomeAssistantView):
         county_codes, zone_codes = codes
 
         # Off-load to the executor: the first render reads the gzipped template
-        # from disk and every miss recolours + gzips a ~4.7MB SVG — both are
+        # from disk and every miss recolours + gzips a ~4.7MB SVG - both are
         # blocking/CPU-heavy and must not run in the event loop.
         rendered_etag, gz = await hass.async_add_executor_job(
             render_map_gz, county_codes, zone_codes
