@@ -402,6 +402,43 @@ async def test_informare_groups_atentionari_as_warnings():
     assert w2["title"] == "instabilitate atmosferica"
 
 
+# One interval for the whole message, then several COD sections under it. ANM's
+# inline tags split words ("zone a" + "fectate") and even the interval marker.
+SAMPLE_XML_SHARED_INTERVAL = (
+    """\
+<?xml version="1.0" encoding="UTF-8"?>
+<avertizari>
+  <avertizare culoare="0" numeTipMesaj="x" intervalul="x"
+    mesaj="&lt;p&gt;MESAJ 1/2&lt;/p&gt;&lt;p&gt;ATENȚIONARE METEOROLOGICĂ&lt;/p&gt;&lt;p&gt;Interval de &lt;/span&gt;&lt;span&gt; valabilitate: 5 mai, ora 10 &amp;ndash; 6 mai, ora 10&lt;/p&gt;&lt;p&gt;&lt;img src=&quot;galben.gif&quot;&gt;COD GALBEN&lt;/p&gt;&lt;p&gt;&lt;span&gt;Fenomene vizate și zone a&lt;/span&gt;&lt;span&gt;fectate: ploi în &lt;/span&gt;&lt;b&gt;Arad&lt;/b&gt;&lt;/p&gt;&lt;p&gt;Va ploua.&lt;/p&gt;&lt;p&gt;&lt;em&gt;Notă: și în est.&lt;/em&gt;&lt;/p&gt;&lt;p&gt;&lt;img src=&quot;portocaliu.gif&quot;&gt;COD PORTOCALIU&lt;/p&gt;&lt;p&gt;Fenomene vizate și zone afectate: vânt la munte&lt;/p&gt;&lt;p&gt;Rafale puternice.&lt;/p&gt;" />
+</avertizari>"""
+).encode()
+
+
+async def test_shared_interval_gives_one_warning_per_cod_section():
+    """Every COD section under a message-wide interval is a full warning."""
+    client = MeteoRomaniaApiClient(_make_session(SAMPLE_XML_SHARED_INTERVAL))
+    result = await client.fetch_alerts()
+
+    interval = "5 mai, ora 10 \u2013 6 mai, ora 10"
+    assert result["alert_count"] == 1
+    assert result["alert 1"] == {
+        "type": "ATENȚIONARE METEOROLOGICĂ",
+        "color_code": "PORTOCALIU",
+        "warning 1": {
+            "color_code": "GALBEN",
+            "interval": interval,
+            "title": "ploi în Arad",
+            "phenomena": "Va ploua. Notă: și în est.",
+        },
+        "warning 2": {
+            "color_code": "PORTOCALIU",
+            "interval": interval,
+            "title": "vânt la munte",
+            "phenomena": "Rafale puternice.",
+        },
+    }
+
+
 # ---------------------------------------------------------------------------
 # Per-county codes from the feed's <judet> elements (authoritative)
 # ---------------------------------------------------------------------------

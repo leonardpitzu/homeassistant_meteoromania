@@ -35,6 +35,9 @@ _ATENTIONARE_HEADER_RE = re.compile(
     r"^(ATEN[ȚT]IONARE|AVERTIZARE)\s+METEOROLOGIC", re.IGNORECASE
 )
 
+# Tags that end a line on ANM's page; inline ones (span, strong) can sit mid-word.
+_BLOCK_TAGS = ["p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6"]
+
 # An informare "title" that only points at the text; it names no phenomenon.
 _TITLE_POINTER_RE = re.compile(r"^conform\s+textului", re.IGNORECASE)
 # Closing boilerplate of an informare ("ANM will update this message").
@@ -157,6 +160,7 @@ class MeteoRomaniaApiClient:
                 continue
 
             if not blocks:
+                _LOGGER.warning("No warnings recognised in MeteoRomania avertizare %d", i)
                 continue
             alert_idx += 1
             alert = self._build_alert(blocks)
@@ -192,11 +196,15 @@ class MeteoRomaniaApiClient:
         header. Colour comes from a preceding "COD <colour>" header, else the
         next map image colour, else the element's ``culoare``; informare
         blocks carry no COD colour.
+
+        ANM also states one interval for the whole message and then lists
+        several COD sections under it; each of those is a block with that interval.
         """
         blocks = []
         colors = iter(image_colors)
         pending_color = None
         kind = "atentionare"
+        shared_interval = None
 
         def block_color():
             nonlocal pending_color
@@ -214,20 +222,29 @@ class MeteoRomaniaApiClient:
 
             if _INFORMARE_HEADER_RE.match(line):
                 kind = "informare"
+                shared_interval = None
                 i += 1
                 continue
             if _ATENTIONARE_HEADER_RE.match(line):
                 kind = "atentionare"
+                shared_interval = None
                 i += 1
                 continue
             if _COD_COLOR_RE.match(line):
                 pending_color = line.split()[1].replace("ROȘU", "ROSU")
                 i += 1
+                if (shared_interval and i < len(lines)
+                        and _INTERVAL_MARKER not in lines[i].lower()):
+                    block = {
+                        "kind": kind,
+                        "color_code": block_color(),
+                        "interval": shared_interval,
+                    }
+                    i = self._read_block_text(block, lines, i)
+                    blocks.append(block)
                 continue
 
             if _INTERVAL_MARKER in line.lower():
-                block = {"kind": kind, "color_code": block_color()}
-                pending_color = None
                 interval = self._clean_color_prefix(
                     line.split(":", 1)[1].strip() if ":" in line else line
                 )
@@ -248,19 +265,28 @@ class MeteoRomaniaApiClient:
                         cont = self._clean_color_prefix(nxt)
                         interval = f"{interval} {cont}".strip()
                         next_i += 1
-                block["interval"] = interval
-                title, j = self._extract_warning_title(lines, next_i)
-                block["title"] = self._clean_color_prefix(title)
-                phenomena, j = self._extract_warning_phenomena(lines, j)
-                if phenomena:
-                    block["phenomena"] = phenomena
+                if (kind != "informare" and not pending_color and next_i < len(lines)
+                        and _COD_COLOR_RE.match(lines[next_i])):
+                    shared_interval = interval
+                    i = next_i
+                    continue
+                block = {"kind": kind, "color_code": block_color(), "interval": interval}
+                i = self._read_block_text(block, lines, next_i)
                 blocks.append(block)
-                i = j
                 continue
 
             i += 1
 
         return blocks
+
+    def _read_block_text(self, block, lines, i):
+        """Fill *block*'s title and phenomena from line *i* on; return the next index."""
+        title, i = self._extract_warning_title(lines, i)
+        block["title"] = self._clean_color_prefix(title)
+        phenomena, i = self._extract_warning_phenomena(lines, i)
+        if phenomena:
+            block["phenomena"] = phenomena
+        return i
 
     def _build_alert(self, blocks):
         """Build a single alert dict from one element's ordered blocks.
@@ -306,12 +332,17 @@ class MeteoRomaniaApiClient:
         return alert
 
     def _extract_lines(self, html):
-        soup = BeautifulSoup(html, "html.parser")
+        """Split the message into the lines a reader sees on ANM's page."""
+        # Line breaks in the HTML source are plain spaces on the page.
+        soup = BeautifulSoup(re.sub(r"\s+", " ", html), "html.parser")
         for br in soup.find_all("br"):
             br.replace_with("\n")
+        for block in soup.find_all(_BLOCK_TAGS):
+            block.insert_before("\n")
+            block.insert_after("\n")
 
-        text = soup.get_text("\n", strip=True)
-        return [ln.strip() for ln in text.split("\n") if ln.strip()], soup
+        lines = (" ".join(ln.split()) for ln in soup.get_text().split("\n"))
+        return [ln for ln in lines if ln], soup
 
     def _detect_image_colors(self, soup):
         colors = []
