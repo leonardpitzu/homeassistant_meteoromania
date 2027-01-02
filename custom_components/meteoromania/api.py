@@ -1,6 +1,8 @@
 import logging
 import re
+import unicodedata
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 from html import unescape
 from typing import Any
 from xml.etree.ElementTree import ParseError
@@ -10,9 +12,13 @@ from bs4 import BeautifulSoup
 from defusedxml import ElementTree as ET
 from defusedxml.common import DefusedXmlException
 
+from .const import COUNTY_CODE, MONTH_NUM, NOWCASTING_WARNING, NOWCASTING_WATCH
+
 _LOGGER = logging.getLogger(__name__)
 
 URL_XML = "https://www.meteoromania.ro/avertizari-xml.php"
+# Short-term (about two hours) messages, which the same page lists below the others.
+URL_NOWCASTING_XML = "https://www.meteoromania.ro/avertizari-nowcasting-xml.php"
 HEADERS = {"User-Agent": "Mozilla/5.0"}
 
 # Numeric ``culoare`` attribute -> colour name.
@@ -44,6 +50,30 @@ _TITLE_POINTER_RE = re.compile(r"^conform\s+textului", re.IGNORECASE)
 _UPDATE_FOOTER_RE = re.compile(
     r"\s*[ÎI]n\s+func[țţt]ie\s+de\s+evolu[țţt]ia\b.*?\bactualiza\s+prezentul\s+mesaj\s*\.?",
     re.IGNORECASE,
+)
+
+
+_MONTH_NAME = {int(num): name for name, num in MONTH_NUM.items()}
+
+
+def _fold(text: str) -> str:
+    """Lowercase without diacritics, so "Botoşani" and "Botoșani" compare equal."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in decomposed if not unicodedata.combining(c)).lower()
+
+
+_CODE_BY_FOLDED_COUNTY = {
+    _fold(name).replace("-", " "): code for name, code in COUNTY_CODE.items()
+}
+_COUNTY_NAME = "(?:" + "|".join(
+    name.replace(" ", r"[\s-]+") for name in _CODE_BY_FOLDED_COUNTY
+) + r")\b"
+# "judetul X" / "judetului X" name one county; "judetele X, Y si Z" a list. Names
+# elsewhere are localities ("Varadia de Mures" is in Arad), so they don't count.
+_COUNTY_MENTION_RE = re.compile(
+    rf"\bjudet(?:ul|ului)\s+{_COUNTY_NAME}"
+    rf"|\bjudete(?:le|lor)\s+{_COUNTY_NAME}(?:(?:\s*,\s*|\s+)(?:si\s+)?{_COUNTY_NAME})*"
+    r"|\bbucuresti\b"
 )
 
 
@@ -84,6 +114,24 @@ def _parse_zone(element) -> dict[str, int]:
     return codes
 
 
+def _counties_named(area: str) -> set[str]:
+    """Return the codes of the counties a nowcasting message's *area* names."""
+    return {
+        _CODE_BY_FOLDED_COUNTY[re.sub(r"[\s-]+", " ", name)]
+        for mention in _COUNTY_MENTION_RE.findall(_fold(area))
+        for name in re.findall(rf"\b{_COUNTY_NAME}", mention)
+    }
+
+
+def _format_moment(value: str) -> str:
+    """'2027-01-02T10:50' -> '2 ianuarie, ora 10:50', as in the other messages."""
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        return value
+    return f"{moment.day} {_MONTH_NAME[moment.month]}, ora {moment:%H:%M}"
+
+
 def _most_severe_color(warnings: list[dict]) -> str:
     """Return the most severe ``color_code`` among *warnings*.
 
@@ -115,14 +163,21 @@ class MeteoRomaniaApiClient:
         self._run_blocking = run_blocking
 
     async def fetch_alerts(self):
+        return await self._fetch_and_parse(URL_XML, self.parse)
+
+    async def fetch_nowcasting(self) -> list[dict]:
+        """Fetch the active nowcasting messages, one alert dict each."""
+        return await self._fetch_and_parse(URL_NOWCASTING_XML, self.parse_nowcasting)
+
+    async def _fetch_and_parse(self, url: str, parse: Callable[[bytes], Any]) -> Any:
         timeout = aiohttp.ClientTimeout(total=30, connect=10)
         try:
-            xml_content = await self._fetch(URL_XML, timeout)
+            xml_content = await self._fetch(url, timeout)
         except Exception as err:  # noqa: BLE001 - surface any fetch failure uniformly
             raise MeteoRomaniaApiError(f"Could not fetch alerts XML: {err}") from err
         if self._run_blocking is not None:
-            return await self._run_blocking(self.parse, xml_content)
-        return self.parse(xml_content)
+            return await self._run_blocking(parse, xml_content)
+        return parse(xml_content)
 
     def parse(self, xml_content: bytes) -> dict:
         """Parse the raw ANM XML feed into the alert dict.
@@ -180,7 +235,54 @@ class MeteoRomaniaApiClient:
             **alerts,
         }
 
+    def parse_nowcasting(self, xml_content: bytes) -> list[dict]:
+        """Parse the nowcasting feed: each ``<avertizare>`` is one alert, one warning.
+
+        Everything is in plain attributes here. The feed has no ``<judet>`` codes,
+        so they are derived from the counties the area text names; when it names
+        none, they are left out and local relevance falls back to the prose.
+        """
+        try:
+            root = ET.fromstring(xml_content)
+        except (ParseError, DefusedXmlException) as err:
+            raise MeteoRomaniaApiError(f"Could not parse nowcasting XML: {err}") from err
+
+        alerts = []
+        for i, element in enumerate(root.findall(".//avertizare"), start=1):
+            title = self._plain_text(element.attrib.get("semnalare", ""))
+            area = self._plain_text(element.attrib.get("zona", ""))
+            if not title:
+                _LOGGER.warning("No text in MeteoRomania nowcasting message %d", i)
+                continue
+            color = _COLOR_BY_CULOARE.get(
+                element.attrib.get("culoare", "").strip(), "NECUNOSCUT"
+            )
+            limits = (element.attrib.get(k, "") for k in ("dataInceput", "dataSfarsit"))
+            warning = {
+                "color_code": color,
+                "interval": " \u2013 ".join(_format_moment(v) for v in limits if v),
+                "title": title,
+            }
+            if area:
+                warning["phenomena"] = area
+            kind = _fold(element.attrib.get("numeTipMesaj", ""))
+            alert = {
+                "type": NOWCASTING_WARNING if kind.startswith("avertizare") else NOWCASTING_WATCH,
+                "color_code": color,
+                "warning 1": warning,
+            }
+            counties = _counties_named(area)
+            if counties and color != "NECUNOSCUT":
+                alert["county_codes"] = dict.fromkeys(sorted(counties), _COLOR_SEVERITY[color])
+            alerts.append(alert)
+        return alerts
+
     # ---------------- helpers ----------------
+
+    def _plain_text(self, html: str) -> str:
+        """Flatten an attribute's HTML to one line, without the trailing separator."""
+        lines, _ = self._extract_lines(unescape(html))
+        return re.sub(r"\s+([,;])", r"\1", " ".join(lines)).rstrip(" ;")
 
     async def _fetch(self, url: str, timeout: aiohttp.ClientTimeout) -> bytes:
         """Fetch a URL and return the response body as bytes."""

@@ -18,6 +18,8 @@ from .const import (
     GENERIC_NOTICE_LABEL,
     MONTH_NUM,
     NATIONWIDE_PATTERNS,
+    NOWCASTING_WARNING,
+    NOWCASTING_WATCH,
     PHENOMENA_MAP,
     UNLOCALIZED_ZONE_MARKERS,
 )
@@ -214,7 +216,7 @@ def _compact_interval(interval: str) -> str:
 
 def _extract_wind_speed(text: str) -> str:
     """Try to pull a wind speed range from the warning text."""
-    m = re.search(r"(\d{2,3})\s*[.…]{2,}\s*(\d{2,3})\s*km/h", text)
+    m = re.search(r"(\d{2,3})\s*(?:[.…]{2,}|-)\s*(\d{2,3})\s*km/h", text)
     if m:
         return f" {m.group(1)}-{m.group(2)}km/h"
     return ""
@@ -261,6 +263,9 @@ def _build_local_alerts(data: dict, county: str) -> list[dict]:
         if alert_pairs is None:
             # No authoritative codes for this alert - degrade to prose matching.
             alert_pairs = _alert_prose_pairs(warnings, county)
+        if alert.get("type") in (NOWCASTING_WARNING, NOWCASTING_WATCH):
+            # Here the body is a list of localities, and "Ploiești" is not rain.
+            alert_pairs = [(color, {**w, "phenomena": ""}) for color, w in alert_pairs]
         pairs.extend(alert_pairs)
 
     # Most severe first.

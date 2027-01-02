@@ -8,6 +8,10 @@ PLATFORMS = [Platform.BINARY_SENSOR]
 # Base path of the local endpoint that serves the recoloured warning maps.
 MAP_URL_BASE = "/api/meteoromania/map"
 
+# ``type`` of the short-term alerts, which come from a feed of their own.
+NOWCASTING_WARNING = "AVERTIZARE NOWCASTING"
+NOWCASTING_WATCH = "ATENȚIONARE NOWCASTING"
+
 # Romanian counties mapped to region keywords used in ANM weather warnings.
 # Each entry: county name -> list of terms that, when found in a warning's text,
 # indicate the warning is relevant for that county.

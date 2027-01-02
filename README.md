@@ -16,7 +16,7 @@ The entity exposes **detailed attributes** for every active alert:
 |---|---|
 | `has_alerts` | Whether any alerts are currently active |
 | `alert_count` | Total number of active alerts |
-| `alert N -> type` | Alert type - `INFORMARE METEOROLOGICĂ` or `ATENȚIONARE METEOROLOGICĂ` |
+| `alert N -> type` | Alert type - `INFORMARE METEOROLOGICĂ`, `ATENȚIONARE METEOROLOGICĂ`, `AVERTIZARE NOWCASTING` or `ATENȚIONARE NOWCASTING` |
 | `alert N -> color_code` | Alert severity - the most severe of its warnings (`GALBEN`, `PORTOCALIU`, `ROSU`, or `NECUNOSCUT`) |
 | `alert N -> interval` | Validity interval (present on `INFORMARE` alerts) |
 | `alert N -> title` | Headline of the alert (`INFORMARE` alerts only; omitted when ANM just says "conform textului") |
@@ -61,7 +61,13 @@ alert 1:
 > county codes and no warnings. It comes through with `color_code: NECUNOSCUT`,
 > its text in `phenomena` and a grey map, as on ANM's site.
 
-Data is polled every **60 minutes**.
+> Short-term *nowcasting* messages (valid for about two hours) come from a second
+> ANM feed and follow the general alerts, each as an alert with one warning: the
+> phenomenon in `title`, the affected area in `phenomena`. They have no `url`, as
+> that feed carries no map data.
+
+The general alerts are polled every **60 minutes**, the nowcasting ones every
+**10 minutes**. If one feed fails, the alerts of the other are still shown.
 
 ### Warning maps
 
@@ -136,6 +142,8 @@ Example:
 This is ideal for driving per-warning screens on ESPHome pixel displays (Awtrix-style), where each item maps to one `icon_screen` call. The companion automation drops yellow alerts when orange or red are present, keeping the display focused on the most important warnings.
 
 A standalone *informare* has no county codes, so it is matched by the regions its text names, sentence by sentence, and the summary uses only the sentences about your region. If the text names no known region, it is shown for every county. The match is per region: "nordul Moldovei" counts for all of Moldova.
+
+A nowcasting message counts for a county when its area text names that county, even if only part of it (such as the mountains) is affected.
 
 #### `local_summary` (string)
 
