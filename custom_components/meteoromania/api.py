@@ -197,14 +197,15 @@ class MeteoRomaniaApiClient:
         next map image colour, else the element's ``culoare``; informare
         blocks carry no COD colour.
 
-        ANM also states one interval for the whole message and then lists
-        several COD sections under it; each of those is a block with that interval.
+        A COD line always opens a warning. Without an interval of its own the
+        warning takes the one stated for the whole message (or for the informare
+        above it), and stays without one if the message states none.
         """
         blocks = []
         colors = iter(image_colors)
         pending_color = None
         kind = "atentionare"
-        shared_interval = None
+        shared_interval = ""
 
         def block_color():
             nonlocal pending_color
@@ -222,19 +223,17 @@ class MeteoRomaniaApiClient:
 
             if _INFORMARE_HEADER_RE.match(line):
                 kind = "informare"
-                shared_interval = None
                 i += 1
                 continue
             if _ATENTIONARE_HEADER_RE.match(line):
                 kind = "atentionare"
-                shared_interval = None
                 i += 1
                 continue
             if _COD_COLOR_RE.match(line):
                 pending_color = line.split()[1].replace("ROȘU", "ROSU")
+                kind = "atentionare"
                 i += 1
-                if (shared_interval and i < len(lines)
-                        and _INTERVAL_MARKER not in lines[i].lower()):
+                if self._is_section_without_interval(lines, i):
                     block = {
                         "kind": kind,
                         "color_code": block_color(),
@@ -270,6 +269,8 @@ class MeteoRomaniaApiClient:
                     shared_interval = interval
                     i = next_i
                     continue
+                if kind == "informare":
+                    shared_interval = interval
                 block = {"kind": kind, "color_code": block_color(), "interval": interval}
                 i = self._read_block_text(block, lines, next_i)
                 blocks.append(block)
@@ -278,6 +279,20 @@ class MeteoRomaniaApiClient:
             i += 1
 
         return blocks
+
+    def _is_section_without_interval(self, lines, i):
+        """True if the text from line *i* to the next COD or header states no interval."""
+        start = i
+        while i < len(lines):
+            line = lines[i]
+            if _INTERVAL_MARKER in line.lower():
+                return False
+            if (_COD_BOUNDARY_RE.match(line)
+                    or _INFORMARE_HEADER_RE.match(line)
+                    or _ATENTIONARE_HEADER_RE.match(line)):
+                break
+            i += 1
+        return i > start
 
     def _read_block_text(self, block, lines, i):
         """Fill *block*'s title and phenomena from line *i* on; return the next index."""

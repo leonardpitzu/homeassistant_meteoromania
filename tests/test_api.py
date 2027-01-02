@@ -1,5 +1,6 @@
 """Tests for the MeteoRomania API client."""
 
+from html import escape
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -437,6 +438,81 @@ async def test_shared_interval_gives_one_warning_per_cod_section():
             "phenomena": "Rafale puternice.",
         },
     }
+
+
+def _interval(day: int) -> str:
+    return f"Interval de valabilitate: {day} mai, ora 10 - {day + 1} mai, ora 10"
+
+
+def _text(name: str) -> list[str]:
+    return [f"Fenomene vizate și zone afectate: {name}", f"Text {name}."]
+
+
+_INFO = "INFORMARE METEOROLOGICĂ"
+_WARN = "ATENȚIONARE METEOROLOGICĂ"
+_SEVERE = "AVERTIZARE METEOROLOGICĂ"
+_YELLOW = "COD GALBEN"
+_ORANGE = "COD PORTOCALIU"
+
+
+# Each case: message lines, whether an informare opens the alert, and the expected
+# warnings as (colour, first day of the interval or None, title).
+@pytest.mark.parametrize(
+    ("lines", "is_informare", "expected"),
+    [
+        pytest.param(
+            [_WARN, _YELLOW, _interval(1), *_text("a")],
+            False, [("GALBEN", 1, "a")], id="cod-then-interval"),
+        pytest.param(
+            [_WARN, _interval(1), _YELLOW, *_text("a")],
+            False, [("GALBEN", 1, "a")], id="interval-then-cod"),
+        pytest.param(
+            [_WARN, _YELLOW, _interval(1), *_text("a"), _ORANGE, _interval(2), *_text("b")],
+            False, [("GALBEN", 1, "a"), ("PORTOCALIU", 2, "b")], id="own-intervals"),
+        pytest.param(
+            [_WARN, _interval(1), _YELLOW, *_text("a"), _ORANGE, *_text("b"), _YELLOW, *_text("c")],
+            False, [("GALBEN", 1, "a"), ("PORTOCALIU", 1, "b"), ("GALBEN", 1, "c")], id="shared-interval"),
+        pytest.param(
+            [_WARN, _interval(1), _YELLOW, *_text("a"), _ORANGE, _interval(2), *_text("b"), _YELLOW, *_text("c")],
+            False, [("GALBEN", 1, "a"), ("PORTOCALIU", 2, "b"), ("GALBEN", 1, "c")], id="shared-and-own"),
+        pytest.param(
+            [_WARN, _interval(1), _YELLOW, *_text("a"), _SEVERE, _interval(2), _ORANGE, *_text("b")],
+            False, [("GALBEN", 1, "a"), ("PORTOCALIU", 2, "b")], id="two-headers"),
+        pytest.param(
+            [_WARN, _YELLOW, *_text("a")],
+            False, [("GALBEN", None, "a")], id="no-interval-at-all"),
+        pytest.param(
+            [_INFO, _interval(1), *_text("conform textului")],
+            True, [], id="informare-alone"),
+        pytest.param(
+            [_INFO, _interval(1), *_text("i"), _WARN, _YELLOW, _interval(2), *_text("a")],
+            True, [("GALBEN", 2, "a")], id="informare-own-interval"),
+        pytest.param(
+            [_INFO, _interval(1), *_text("i"), _WARN, _interval(2), _YELLOW, *_text("a"), _ORANGE, *_text("b")],
+            True, [("GALBEN", 2, "a"), ("PORTOCALIU", 2, "b")], id="informare-shared-interval"),
+        pytest.param(
+            [_INFO, _interval(1), *_text("i"), _WARN, _YELLOW, *_text("a"), _ORANGE, *_text("b")],
+            True, [("GALBEN", 1, "a"), ("PORTOCALIU", 1, "b")], id="informare-interval-inherited"),
+        pytest.param(
+            [_INFO, _interval(1), *_text("i"), _YELLOW, _interval(2), *_text("a"), _ORANGE, *_text("b")],
+            True, [("GALBEN", 2, "a"), ("PORTOCALIU", 1, "b")], id="informare-no-second-header"),
+    ],
+)
+def test_every_cod_section_is_a_warning(lines, is_informare, expected):
+    """No message layout may lose a warning."""
+    message = escape("".join(f"<p>{line}</p>" for line in lines))
+    xml = f'<avertizari><avertizare culoare="0" mesaj="{message}"/></avertizari>'
+    alert = MeteoRomaniaApiClient(MagicMock()).parse(xml.encode())["alert 1"]
+
+    assert (alert["type"] == "INFORMARE METEOROLOGICĂ") is is_informare
+    if is_informare:
+        assert alert["interval"] == "1 mai, ora 10 - 2 mai, ora 10"
+        assert alert["phenomena"].startswith("Text ")
+    warnings = [w for key, w in alert.items() if key.startswith("warning ")]
+    assert [(w["color_code"], w["interval"], w["title"], w["phenomena"]) for w in warnings] == [
+        (color, f"{day} mai, ora 10 - {day + 1} mai, ora 10" if day else "", title, f"Text {title}.")
+        for color, day, title in expected
+    ]
 
 
 # ---------------------------------------------------------------------------

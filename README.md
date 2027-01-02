@@ -154,7 +154,7 @@ Use it in templates:
 
 ## Dashboard
 
-The following [Markdown card](https://www.home-assistant.io/dashboards/markdown/) renders every active alert and its warnings - colour-coded headers, validity intervals, phenomena descriptions, and the SVG alert map for each warning (falling back to the alert's shared map). When there are no alerts it shows a single tidy line:
+The following [Markdown card](https://www.home-assistant.io/dashboards/markdown/) renders every active alert and its warnings - colour-coded headers, validity intervals, phenomena descriptions, and one SVG map per alert, after its last warning, as on ANM's page. When there are no alerts it shows a single tidy line:
 
 ```yaml
 type: markdown
@@ -181,18 +181,14 @@ content: |
   {% if w %}
   {% set c = (w.get('color_code', '')) | upper %}
   {% set icon = '🟡' if c == 'GALBEN' else '🟠' if c == 'PORTOCALIU' else '🔴' if c == 'ROSU' else '⚪' %}
-  {% set murl = w.get('url') or a.get('url') %}
   #### {{ icon }} Warning {{ j }} - {{ w.get('title', '') }}
   {% if w.get('interval') %}**Interval:** {{ w.get('interval') }}{% endif %}
   {% if w.get('phenomena') %}
   {{ w.get('phenomena') }}
   {% endif %}
-  {% if murl %}
-  ![Warning {{ j }} map]({{ murl }})
-  {% endif %}
   {% endif %}
   {% endfor %}
-  {% if wcount == 0 and a.get('url') %}
+  {% if a.get('url') %}
   ![Alert {{ i }} map]({{ a.get('url') }})
   {% endif %}
   {% endif %}
